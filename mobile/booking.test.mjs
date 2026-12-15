@@ -36,3 +36,24 @@ test("Нет свободных дорожек в 22 часа", () =>
       availability(l, { ...initial, hour: 22 }, []),
     ),
   ));
+import { checkContact } from "./contact.ts";
+test("Имя и телефон обязательны", () => {
+  for (const bad of ["", "  ", "123", "-", "А1"])
+    assert.ok(checkContact(bad, "").nameError);
+  for (const bad of [
+    "",
+    "123456789",
+    "+7 123",
+    "61234567890",
+    "89990a000000",
+    "+7000000000",
+  ])
+    assert.ok(checkContact("Анна", bad).phoneError);
+});
+test("Контакты нормализуются, полный телефон не сохраняется", () => {
+  for (const phone of ["+7 (900) 000-12-34", "8 900 000 12 34", "9000001234"]) {
+    const check = checkContact("  Анна-Мария  ", phone);
+    assert.equal(check.phoneError + check.nameError, "");
+    assert.deepEqual(check.guest, { name: "Анна-Мария", phoneEnd: "1234" });
+  }
+});

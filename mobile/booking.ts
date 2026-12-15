@@ -1,5 +1,10 @@
 ﻿export type Slot = { day: number; hour: number; hours: number; guests: number };
-export type Booking = Slot & { lane: number; id: number; cancelled: boolean };
+export type Booking = Slot & {
+  lane: number;
+  id: number;
+  cancelled: boolean;
+  guest?: import("./contact").Guest;
+};
 export const initial: Slot = { day: 0, hour: 18, hours: 1, guests: 4 };
 export const dates = ["Ср 16", "Чт 17", "Пт 18", "Сб 19", "Вс 20"];
 export const floor = (lane: number) => (lane <= 16 ? 1 : 2);

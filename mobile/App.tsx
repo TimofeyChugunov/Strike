@@ -1,6 +1,8 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   BackHandler,
+  TextInput,
+  Keyboard,
   Image,
   Pressable,
   ScrollView,
@@ -18,11 +20,12 @@ import {
   lanes,
   availability,
   price,
-  capacity,
   floor,
   type Booking,
 } from "./booking";
 
+import { LaneMap } from "./LaneMap";
+import { checkContact } from "./contact";
 const key = "strike-bookings-v1";
 const orange = "#ff9e00",
   ink = "#1b2125";
@@ -154,10 +157,21 @@ function Strike() {
     [saving, setSaving] = useState(false);
   const lock = useRef(false);
   const [width, resize] = useState(0);
+  const [name, setName] = useState(""),
+    [phone, setPhone] = useState(""),
+    [submitted, submit] = useState(false);
+  const contact = checkContact(name, phone);
+  function clearContact() {
+    setName("");
+    setPhone("");
+    submit(false);
+  }
   const back = parents[page];
   function go(next: Page) {
     if (!lock.current) {
       notify("");
+      Keyboard.dismiss();
+      if (next === "home" || next === "list" || next === "info") clearContact();
       setPage(next);
     }
   }
@@ -194,6 +208,11 @@ function Strike() {
     lanes(l).filter((k) => !availability(k, slot, tickets)).length;
   async function save(cancel: boolean) {
     if (lock.current) return;
+    Keyboard.dismiss();
+    if (!cancel) {
+      submit(true);
+      if (contact.nameError || contact.phoneError) return;
+    }
     lock.current = true;
     setSaving(true);
     try {
@@ -207,13 +226,16 @@ function Strike() {
         notify("Эта дорожка уже занята. Выберите другую.");
         return;
       }
-      const next = { ...draft, id: 1001 + latest.length };
+      const next = { ...draft, guest: contact.guest, id: 1001 + latest.length };
       const data = cancel
         ? latest.map((t) => (t.id === id ? { ...t, cancelled: true } : t))
         : [next, ...latest];
       await Storage.setItem(key, JSON.stringify(data));
       setTickets(data);
-      if (!cancel) open(next.id);
+      if (!cancel) {
+        open(next.id);
+        clearContact();
+      }
       notify("");
       setPage("ticket");
     } catch {
@@ -245,7 +267,12 @@ function Strike() {
           />
         </View>
       </View>
-      <ScrollView key={page} contentContainerStyle={{ paddingBottom: 18 }}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        key={page}
+        contentContainerStyle={{ paddingBottom: 18 }}
+      >
         {page === "home" && (
           <View
             onLayout={(e) => resize(e.nativeEvent.layout.width)}
@@ -372,30 +399,24 @@ function Strike() {
                   </View>
                 ))}
               </View>
-              <View style={[s.row, { flexWrap: "wrap", rowGap: 10 }]}>
-                {lanes(level).map((k) => {
-                  const reason = availability(k, slot, tickets);
-                  return (
-                    <View key={k} style={{ width: "23%" }}>
-                      <Button
-                        small
-                        selected={k === lane}
-                        disabled={!!reason}
-                        label={
-                          "№" +
-                          k +
-                          "\n" +
-                          (reason || "до " + capacity(k) + " чел.")
-                        }
-                        action={() => select(k)}
-                      />
-                    </View>
-                  );
-                })}
-              </View>
+              <LaneMap
+                level={level}
+                slot={slot}
+                lane={lane}
+                tickets={tickets}
+                select={select}
+              />
               <Text style={s.body}>
                 {count(level)
-                  ? "Учитывайте всех гостей, даже если они не играют."
+                  ? lane
+                    ? "Дорожка №" +
+                      lane +
+                      " · " +
+                      slot.hour +
+                      ":00 – " +
+                      (slot.hour + slot.hours) +
+                      ":00"
+                    : "Выберите свободную дорожку"
                   : "Смените этаж или время."}
               </Text>
               <Text style={s.bold}>
@@ -413,12 +434,46 @@ function Strike() {
             <>
               <Header text="Проверьте бронь" />
               <Summary item={draft} />
+              <View style={{ gap: 6 }}>
+                <Text style={s.bold}>Имя</Text>
+                <TextInput
+                  style={s.field}
+                  accessibilityLabel="Имя"
+                  placeholder="Например, Тимофей"
+                  placeholderTextColor="#73777c"
+                  maxLength={60}
+                  value={name}
+                  onChangeText={setName}
+                  autoCapitalize="words"
+                />
+                {submitted && !!contact.nameError && (
+                  <Text accessibilityRole="alert" style={s.alert}>
+                    {contact.nameError}
+                  </Text>
+                )}
+              </View>
+              <View style={{ gap: 6 }}>
+                <Text style={s.bold}>Телефон</Text>
+                <TextInput
+                  style={s.field}
+                  accessibilityLabel="Телефон"
+                  placeholder="+7 (___) ___-__-__"
+                  placeholderTextColor="#73777c"
+                  maxLength={24}
+                  keyboardType="phone-pad"
+                  value={phone}
+                  onChangeText={setPhone}
+                />
+                {submitted && !!contact.phoneError && (
+                  <Text accessibilityRole="alert" style={s.alert}>
+                    {contact.phoneError}
+                  </Text>
+                )}
+              </View>
               <Text style={s.body}>
-                Оплата в центре. До начала игры бронь можно отменить в разделе
-                «Мои брони».
-              </Text>
-              <Text style={s.body}>
-                Учебная версия. Заявка в центр не отправляется.
+                Оплата в центре. Для демонстрации используйте вымышленные
+                данные. На устройстве останутся имя и последние четыре цифры
+                номера.
               </Text>
               <Button
                 primary
@@ -436,6 +491,11 @@ function Strike() {
                 }
               />
               <Summary item={current} />
+              {current.guest && (
+                <Text style={s.body}>
+                  {current.guest.name} · Телефон •••• {current.guest.phoneEnd}
+                </Text>
+              )}
               {!current.cancelled && (
                 <View style={{ alignSelf: "center", padding: 16 }}>
                   <QRCode value={"DEMO-LUNA-" + id} size={160} />
@@ -549,6 +609,15 @@ function Strike() {
   );
 }
 const s = StyleSheet.create({
+  field: {
+    borderWidth: 1,
+    borderRadius: 7,
+    borderColor: "#9a9ea2",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    fontSize: 17,
+    color: ink,
+  },
   flex: { flex: 1 },
   frame: { width: "100%", maxWidth: 540, alignSelf: "center", flex: 1 },
   top: {
