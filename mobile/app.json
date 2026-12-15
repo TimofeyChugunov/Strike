@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Strike",
+    "slug": "strike-luna",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": { "package": "ru.strike.luna" },
+    "ios": { "bundleIdentifier": "ru.strike.luna" }
+  }
+}
